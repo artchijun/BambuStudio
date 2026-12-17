@@ -48,11 +48,31 @@ if (MSVC)
     endif ()
 endif ()
 
+# Boost 1.84: locale.hpp lives one directory above the source_group tree.
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/patch_boost_locale.cmake" [==[
+set(_file "${BOOST_SOURCE_DIR}/libs/locale/CMakeLists.txt")
+file(READ "${_file}" _content)
+set(_old [=[/include/boost/locale" PREFIX "headers"]=])
+set(_new [=[/include/boost" PREFIX "headers"]=])
+string(FIND "${_content}" "${_old}" _position)
+if(NOT _position EQUAL -1)
+    string(REPLACE "${_old}" "${_new}" _patched "${_content}")
+    file(WRITE "${_file}" "${_patched}")
+else()
+    string(FIND "${_content}" "${_new}" _already_patched)
+    if(_already_patched EQUAL -1)
+        message(FATAL_ERROR "Unexpected Boost.Locale CMake source_group layout")
+    endif()
+endif()
+message(STATUS "Boost.Locale source_group root verified")
+]==])
+
 bambustudio_add_cmake_project(Boost
     URL "https://github.com/boostorg/boost/releases/download/boost-1.84.0/boost-1.84.0.tar.gz"
     URL_HASH SHA256=4d27e9efed0f6f152dc28db6430b9d3dfb40c0345da7342eaa5a987dde57bd95
     LIST_SEPARATOR |
     PATCH_COMMAND git apply --verbose --ignore-space-change --whitespace=fix ${CMAKE_CURRENT_LIST_DIR}/0001-FIX-OBS-cannot-start-streaming-on-MAC.patch
+    COMMAND "${CMAKE_COMMAND}" "-DBOOST_SOURCE_DIR=<SOURCE_DIR>" -P "${CMAKE_CURRENT_BINARY_DIR}/patch_boost_locale.cmake"
     CMAKE_ARGS
         -DBOOST_EXCLUDE_LIBRARIES:STRING=contract|fiber|numpy|wave|test${_boost_ec_extra_excludes}
         -DBOOST_LOCALE_ENABLE_ICU:BOOL=OFF # do not link to libicu, breaks compatibility between distros
