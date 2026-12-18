@@ -11,7 +11,7 @@ function(prepare_node_env)
     set(PNPM_VERSION "10.12.1")
 
     # ??????????????????clean build ??????
-    set(NODE_CACHE_DIR "${CMAKE_SOURCE_DIR}/../node-cache")
+    get_filename_component(NODE_CACHE_DIR "${CMAKE_SOURCE_DIR}/../node-cache" ABSOLUTE)
 
     # ???????? URL??????hash ??
     if(WIN32)
@@ -98,8 +98,7 @@ function(prepare_node_env)
         message(STATUS "Extracting Node.js...")
         if(WIN32)
             execute_process(
-                COMMAND powershell -NoProfile -Command
-                        "Expand-Archive -Path '${NODE_CACHE_DIR}/${NODE_ARCHIVE_NAME}' -DestinationPath '${NODE_CACHE_DIR}' -Force"
+                COMMAND "${CMAKE_COMMAND}" -E tar xf "${NODE_ARCHIVE_NAME}"
                 WORKING_DIRECTORY "${NODE_CACHE_DIR}"
                 RESULT_VARIABLE extract_result
                 OUTPUT_VARIABLE extract_output
@@ -115,16 +114,17 @@ function(prepare_node_env)
             )
         endif()
 
-        if(NOT extract_result EQUAL 0)
-            message(FATAL_ERROR "Failed to extract Node.js archive: ${extract_error}")
+        if(NOT "${extract_result}" STREQUAL "0")
+            message(FATAL_ERROR "Failed to extract Node.js archive (${extract_result}): ${extract_error}\n${extract_output}")
         endif()
-
-        # ????????????
-        file(REMOVE "${NODE_CACHE_DIR}/${NODE_ARCHIVE_NAME}")
 
         if(NOT EXISTS "${NODE_EXECUTABLE}")
-            message(FATAL_ERROR "Node.js extraction finished but executable not found: ${NODE_EXECUTABLE}")
+            file(GLOB _node_cache_entries RELATIVE "${NODE_CACHE_DIR}" "${NODE_CACHE_DIR}/*")
+            message(FATAL_ERROR "Node.js extraction finished but executable not found: ${NODE_EXECUTABLE}\nCache entries: ${_node_cache_entries}\n${extract_error}\n${extract_output}")
         endif()
+
+        # Remove the archive only after confirming the executable exists.
+        file(REMOVE "${NODE_CACHE_DIR}/${NODE_ARCHIVE_NAME}")
 
         message(STATUS "Node.js extracted to: ${NODE_EXECUTABLE}")
     else()
